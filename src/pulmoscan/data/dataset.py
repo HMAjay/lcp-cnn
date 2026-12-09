@@ -120,7 +120,7 @@ def make_datasets(
         data_root,
         malignant_min=float(labeling.get("malignant_min", 4.0)),
         benign_max=float(labeling.get("benign_max", 2.0)),
-        min_confidence=labeling.get("min_confidence", "medium"),
+        min_confidence=labeling.get("min_confidence", "low"),
         use_physical_nodules=bool(labeling.get("use_physical_nodules", True)),
     )
     voi_size = tuple(data_cfg.get("voi_size", [48, 48, 48]))

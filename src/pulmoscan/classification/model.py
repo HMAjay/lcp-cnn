@@ -43,6 +43,7 @@ class HybridCNNSwin(nn.Module):
             dropout=float(swin_cfg.get("dropout", 0.1)),
             attn_dropout=float(swin_cfg.get("attn_dropout", 0.0)),
             drop_path=float(swin_cfg.get("drop_path", 0.1)),
+            masked_windows=bool(swin_cfg.get("masked_windows", False)),
         )
         hidden = int(head_cfg.get("hidden_dim", 128))
         dropout = float(head_cfg.get("dropout", 0.3))

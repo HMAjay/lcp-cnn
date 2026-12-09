@@ -1,0 +1,152 @@
+{
+  "validation": {
+    "nodules": 35,
+    "malignant": 12,
+    "patients": 16,
+    "classifier_auc": 0.9456521739130435,
+    "classifier_auc_ci": [
+      0.885519255050505,
+      1.0
+    ],
+    "diameter_auc": 0.9855072463768116,
+    "diameter_auc_ci": [
+      0.94078164160401,
+      1.0
+    ],
+    "difference": -0.03985507246376818,
+    "difference_ci": [
+      -0.10120192307692316,
+      0.03126240079365084
+    ],
+    "added_value": {
+      "lr_statistic": 4.06785941351955,
+      "p_value": 0.043706627947389734
+    },
+    "size_bands": [
+      {
+        "from_mm": 0.0,
+        "to_mm": 10.0,
+        "nodules": 18,
+        "malignant": 0,
+        "classifier_auc": NaN,
+        "diameter_auc": NaN
+      },
+      {
+        "from_mm": 10.0,
+        "to_mm": 20.0,
+        "nodules": 10,
+        "malignant": 5,
+        "classifier_auc": 0.92,
+        "diameter_auc": 0.84
+      },
+      {
+        "from_mm": 20.0,
+        "to_mm": null,
+        "nodules": 7,
+        "malignant": 7,
+        "classifier_auc": NaN,
+        "diameter_auc": NaN
+      }
+    ]
+  },
+  "test": {
+    "nodules": 29,
+    "malignant": 20,
+    "patients": 16,
+    "classifier_auc": 0.9166666666666666,
+    "classifier_auc_ci": [
+      0.788772821381517,
+      1.0
+    ],
+    "diameter_auc": 0.9722222222222222,
+    "diameter_auc_ci": [
+      0.9135769102435769,
+      1.0
+    ],
+    "difference": -0.05555555555555558,
+    "difference_ci": [
+      -0.1928733766233766,
+      0.015404858299594981
+    ],
+    "added_value": {
+      "lr_statistic": 0.4862829926904695,
+      "p_value": 0.48559007813321275
+    },
+    "size_bands": [
+      {
+        "from_mm": 0.0,
+        "to_mm": 10.0,
+        "nodules": 9,
+        "malignant": 1,
+        "classifier_auc": 1.0,
+        "diameter_auc": 1.0
+      },
+      {
+        "from_mm": 10.0,
+        "to_mm": 20.0,
+        "nodules": 6,
+        "malignant": 5,
+        "classifier_auc": 0.8,
+        "diameter_auc": 0.2
+      },
+      {
+        "from_mm": 20.0,
+        "to_mm": null,
+        "nodules": 14,
+        "malignant": 14,
+        "classifier_auc": NaN,
+        "diameter_auc": NaN
+      }
+    ]
+  },
+  "all": {
+    "nodules": 64,
+    "malignant": 32,
+    "patients": 32,
+    "classifier_auc": 0.947265625,
+    "classifier_auc_ci": [
+      0.89170410906298,
+      0.9859937687406297
+    ],
+    "diameter_auc": 0.9755859375,
+    "diameter_auc_ci": [
+      0.9408573785085882,
+      1.0
+    ],
+    "difference": -0.0283203125,
+    "difference_ci": [
+      -0.08964854627354626,
+      0.019875500500500444
+    ],
+    "added_value": {
+      "lr_statistic": 6.401717208852833,
+      "p_value": 0.01140100359730432
+    },
+    "size_bands": [
+      {
+        "from_mm": 0.0,
+        "to_mm": 10.0,
+        "nodules": 27,
+        "malignant": 1,
+        "classifier_auc": 1.0,
+        "diameter_auc": 0.9230769230769231
+      },
+      {
+        "from_mm": 10.0,
+        "to_mm": 20.0,
+        "nodules": 16,
+        "malignant": 10,
+        "classifier_auc": 0.9,
+        "diameter_auc": 0.7166666666666667
+      },
+      {
+        "from_mm": 20.0,
+        "to_mm": null,
+        "nodules": 21,
+        "malignant": 21,
+        "classifier_auc": NaN,
+        "diameter_auc": NaN
+      }
+    ]
+  }
+}

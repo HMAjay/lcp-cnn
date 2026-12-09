@@ -16,6 +16,8 @@ swin:
   dropout: 0.1
   attn_dropout: 0.0
   drop_path: 0.05
+  # false = paper checkpoint behaviour (unmasked cyclic shift); true = Swin-style masked windows
+  masked_windows: false
 
 head:
   hidden_dim: 64

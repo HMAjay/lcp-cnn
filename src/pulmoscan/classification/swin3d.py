@@ -39,6 +39,48 @@ def window_reverse(
     return x.view(b, d, h, w, -1)
 
 
+def _window_attention_mask(
+    size: tuple[int, int, int],
+    padded: tuple[int, int, int],
+    window_size: tuple[int, int, int],
+    shift: tuple[int, int, int],
+    device: torch.device,
+) -> torch.Tensor | None:
+    """Additive mask (num_windows, N, N) for shifted windows and padding.
+
+    Blocks attention between tokens that wrap around after the cyclic shift
+    (Swin's region mask) and attention to zero-padding tokens.
+    """
+    dp, hp, wp = padded
+    if not any(shift) and tuple(size) == tuple(padded):
+        return None
+
+    def regions(n: int, win: int, s: int) -> torch.Tensor:
+        r = torch.zeros(n, dtype=torch.long)
+        if s:
+            r[n - win : n - s] = 1
+            r[n - s :] = 2
+        return r
+
+    rd = regions(dp, window_size[0], shift[0])
+    rh = regions(hp, window_size[1], shift[1])
+    rw = regions(wp, window_size[2], shift[2])
+    region = rd[:, None, None] * 9 + rh[None, :, None] * 3 + rw[None, None, :]
+
+    valid = torch.zeros(dp, hp, wp, dtype=torch.bool)
+    valid[: size[0], : size[1], : size[2]] = True
+    if any(shift):
+        valid = torch.roll(valid, shifts=(-shift[0], -shift[1], -shift[2]), dims=(0, 1, 2))
+
+    region_w = window_partition(region[None, ..., None].float(), window_size).squeeze(-1)
+    valid_w = window_partition(valid[None, ..., None].float(), window_size).squeeze(-1)
+    same = region_w[:, :, None] == region_w[:, None, :]
+    key_ok = valid_w[:, None, :] > 0.5
+    mask = torch.zeros(same.shape, dtype=torch.float32)
+    mask.masked_fill_(~(same & key_ok), -100.0)
+    return mask.to(device)
+
+
 class DropPath(nn.Module):
     def __init__(self, drop_prob: float = 0.0) -> None:
         super().__init__()
@@ -97,8 +139,8 @@ class WindowAttention3D(nn.Module):
 
         self.last_attn: torch.Tensor | None = None
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: (B_, N, C)
+    def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+        # x: (B_, N, C) with B_ = B * num_windows; mask: (num_windows, N, N) additive
         b_, n, c = x.shape
         qkv = self.qkv(x).reshape(b_, n, 3, self.num_heads, c // self.num_heads)
         qkv = qkv.permute(2, 0, 3, 1, 4)
@@ -109,6 +151,11 @@ class WindowAttention3D(nn.Module):
         bias = self.relative_position_bias_table[self.relative_position_index.view(-1)]
         bias = bias.view(n, n, -1).permute(2, 0, 1).contiguous()
         attn = attn + bias.unsqueeze(0)
+        if mask is not None:
+            n_win = mask.shape[0]
+            attn = attn.view(b_ // n_win, n_win, self.num_heads, n, n)
+            attn = attn + mask.to(attn.dtype)[None, :, None, :, :]
+            attn = attn.view(b_, self.num_heads, n, n)
         attn = F.softmax(attn, dim=-1)
         self.last_attn = attn.detach()
         attn = self.attn_drop(attn)
@@ -128,10 +175,16 @@ class SwinTransformerBlock3D(nn.Module):
         dropout: float = 0.0,
         attn_dropout: float = 0.0,
         drop_path: float = 0.0,
+        masked_windows: bool = False,
     ) -> None:
         super().__init__()
         self.window_size = window_size
         self.shift_size = shift_size
+        # False reproduces the original (paper) behaviour: cyclic shift with no
+        # attention mask, padding tokens attended. True follows Swin: masked
+        # shifted windows, masked padding, and no shift along an axis whose
+        # grid is not larger than the window.
+        self.masked_windows = masked_windows
         self.norm1 = nn.LayerNorm(dim)
         self.attn = WindowAttention3D(dim, window_size, num_heads, attn_dropout, dropout)
         self.drop_path = DropPath(drop_path) if drop_path > 0 else nn.Identity()
@@ -161,16 +214,25 @@ class SwinTransformerBlock3D(nn.Module):
         _, dp, hp, wp, _ = x.shape
 
         sd, sh, sw = self.shift_size
-        if any(self.shift_size):
+        mask = None
+        if self.masked_windows:
+            sd = sd if d > wd else 0
+            sh = sh if h > wh else 0
+            sw = sw if w > ww else 0
+            mask = _window_attention_mask(
+                (d, h, w), (dp, hp, wp), self.window_size, (sd, sh, sw), x.device
+            )
+        shift = (sd, sh, sw)
+        if any(shift):
             shifted = torch.roll(x, shifts=(-sd, -sh, -sw), dims=(1, 2, 3))
         else:
             shifted = x
 
         windows = window_partition(shifted, self.window_size)
-        attn_windows = self.attn(windows)
+        attn_windows = self.attn(windows, mask=mask)
         shifted = window_reverse(attn_windows, self.window_size, dp, hp, wp)
 
-        if any(self.shift_size):
+        if any(shift):
             x = torch.roll(shifted, shifts=(sd, sh, sw), dims=(1, 2, 3))
         else:
             x = shifted
@@ -223,6 +285,7 @@ class SwinEncoder3D(nn.Module):
         dropout: float = 0.1,
         attn_dropout: float = 0.0,
         drop_path: float = 0.1,
+        masked_windows: bool = False,
     ) -> None:
         super().__init__()
         self.window_size = _to_3tuple(window_size)
@@ -247,6 +310,7 @@ class SwinEncoder3D(nn.Module):
                         dropout=dropout,
                         attn_dropout=attn_dropout,
                         drop_path=dpr[dp_idx],
+                        masked_windows=masked_windows,
                     )
                 )
                 dp_idx += 1
