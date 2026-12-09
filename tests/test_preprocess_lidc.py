@@ -114,3 +114,51 @@ def test_select_series_prefers_annotated_chest_over_angio(tmp_path):
     )
     assert [s.series_uid for s in selected] == ["uid-chest"]
     assert stats["dropped_no_xml"] >= 1
+
+
+def test_parse_lidc_xml_non_unit_spacing_uses_original_geometry(tmp_path):
+    """Regression for the 1 mm-affine mapping defect (commit d87e6d0).
+
+    With 1 mm spacing the correct and defective mappings coincide, so this
+    fixture deliberately uses LIDC-like non-unit in-plane spacing, an offset
+    origin and 2.5 mm slices.
+    """
+    import SimpleITK as sitk
+
+    spacing = (0.703125, 0.703125, 2.5)
+    origin = (-180.0, -170.0, -300.0)
+    img = sitk.Image(512, 512, 40, sitk.sitkFloat32)
+    img.SetSpacing(spacing)
+    img.SetOrigin(origin)
+
+    i, j, k = 300.0, 200.0, 12
+    z_pos = origin[2] + k * spacing[2]
+    xml = f"""<?xml version="1.0"?>
+    <LidcReadMessage>
+      <ResponseHeader><SeriesInstanceUid>1.2.3.spacing</SeriesInstanceUid></ResponseHeader>
+      <readingSession>
+        <unblindedReadNodule>
+          <noduleID>N1</noduleID>
+          <characteristics><malignancy>4</malignancy></characteristics>
+          <roi>
+            <imageZposition>{z_pos + 0.3}</imageZposition>
+            <edgeMap><xCoord>{int(i) - 2}</xCoord><yCoord>{int(j) - 2}</yCoord></edgeMap>
+            <edgeMap><xCoord>{int(i) + 2}</xCoord><yCoord>{int(j) + 2}</yCoord></edgeMap>
+          </roi>
+        </unblindedReadNodule>
+      </readingSession>
+    </LidcReadMessage>
+    """
+    path = tmp_path / "spacing.xml"
+    path.write_text(xml, encoding="utf-8")
+    _, nodules = parse_lidc_xml(path, img)
+    assert len(nodules) == 1
+    got = np.asarray(nodules[0].centroid_patient_mm)
+    expected = np.array(
+        [origin[0] + i * spacing[0], origin[1] + j * spacing[1], z_pos]
+    )
+    assert np.allclose(got, expected, atol=1e-3), (got, expected)
+    # The defective mapping (pixel indices treated as 1 mm voxels) would land
+    # ~107 mm away; make sure we are nowhere near that.
+    defective = np.array([origin[0] + i, origin[1] + j, z_pos])
+    assert np.linalg.norm(got - defective) > 50.0

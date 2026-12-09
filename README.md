@@ -23,8 +23,26 @@ Two-stage pipeline for pulmonary nodule malignancy risk (LIDC-IDRI):
 
 - **Architecture:** hybrid CNN backbone + Swin Transformer (not pure Swin, not ViT)
 - **Labels:** physical nodules; mean LIDC malignancy ≥4 = malignant, ≤2 = benign; score 3 excluded
-- **VOI (4GB preset):** 32³ with lazy mmap load (`num_workers=0`); full preset uses 48³
-- **Training:** Colab GPU for real data; local CPU for synthetic smoke tests
+- **VOI:** 48³ at 1 mm (default preset, used for the reported results); the 4GB preset uses 32³ with lazy mmap load (`num_workers=0`) for small GPUs
+- **Training:** GPU for real data; local CPU for synthetic smoke tests
+
+### Configuration behind the reported results
+
+The paper's checkpoint (test AUC 0.914 on 29 nodules) used the **default** preset, not the 4GB one:
+`configs/model/hybrid_cnn_swin.yaml` (12,159,273 parameters, 48³ VOI), `configs/train/default.yaml`
+with `--batch-size 2` (grad accumulation 2), `configs/data/lidc_processed.yaml` (`min_confidence: low`,
+so single-reader nodules are kept), seed 42, on one NVIDIA A100 MIG 3g.20gb slice with PyTorch 2.1.2.
+
+```bash
+python -m pulmoscan.classification.train --preset default --data-root "$DATA_ROOT" \
+  --device cuda --batch-size 2 --output-dir ./artifacts/checkpoints
+```
+
+`swin.masked_windows` is `false` in that config, which reproduces the checkpoint: windows are cyclically
+shifted without Swin's attention mask, and zero-padding tokens (the 3³ CNN grid is padded to 4³) are
+attended to. Set it to `true` for Swin-style masked windows in new runs; this adds no parameters, so old
+checkpoints still load, but their scores change. Verification scripts and results for the paper are in
+[`verification/`](verification/README.md).
 
 ## Data
 
